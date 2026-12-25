@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="370" viewBox="0 0 1200 370" role="img" aria-labelledby="title desc">
+  <title id="title">WindowPet v0.1.2 — Windows 桌面透明伴侣与角色工作台</title>
+  <desc id="desc">干净轻量的 Windows 桌面透明桌宠与 WebView2 角色工作台，支持零悬停干扰桌面交互、.wpet 一键导出与双击拖入直装，以及配合 WindowPet-Skill 用 AI 自建桌宠。</desc>
+
+  <defs>
+    <radialGradient id="bgGlow" cx="84%" cy="16%" r="58%">
+      <stop offset="0%" stop-color="#E4DDFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#F8F7FC" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stageBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#292744"/>
+      <stop offset="100%" stop-color="#1D1B32"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6954DA"/>
+      <stop offset="100%" stop-color="#8C77F7"/>
+    </linearGradient>
+    <pattern id="alphaGrid" width="14" height="14" patternUnits="userSpaceOnUse">
+      <rect width="14" height="14" fill="#2A2845"/>
+      <rect width="7" height="7" fill="#323052"/>
+      <rect x="7" y="7" width="7" height="7" fill="#323052"/>
+    </pattern>
+    <clipPath id="stageClip">
+      <rect width="500" height="298" rx="18"/>
+    </clipPath>
+  </defs>
+
+  <!-- Self-contained rounded canvas for GitHub light & dark modes -->
+  <rect width="1200" height="370" rx="24" fill="#F8F7FC"/>
+  <rect width="1200" height="370" rx="24" fill="url(#bgGlow)"/>
+  <rect x="0.5" y="0.5" width="1199" height="369" rx="23.5" fill="none" stroke="#E4E1F2" stroke-width="1"/>
+
+  <!-- Left: Project identity & value -->
+  <g id="hero-identity" transform="translate(56, 48)">
+    <!-- Official WindowPet paw mark -->
+    <g>
+      <rect width="44" height="44" rx="14" fill="#6954DA"/>
+      <g fill="#FFFFFF" transform="translate(2, 2) rotate(-12 20 20)">
+        <ellipse cx="10" cy="17" rx="3" ry="4"/>
+        <ellipse cx="17" cy="11" rx="3.1" ry="4"/>
+        <ellipse cx="25" cy="12" rx="3.1" ry="4"/>
+        <ellipse cx="31" cy="19" rx="2.8" ry="4"/>
+        <path d="M12 24Q20 10 28 25Q31 34 21 31Q19 30 15 31Q7 32 12 24Z"/>
+      </g>
+    </g>
+
+    <text x="58" y="29" fill="#6954DA" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" letter-spacing="0.8">WINDOWS DESKTOP COMPANION · v0.1.2</text>
+
+    <text x="0" y="110" fill="#24223A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="58" font-weight="800" letter-spacing="-1.2">WindowPet</text>
+
+    <text x="0" y="160" fill="#4C4A66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500">干净轻量的 Windows 桌面透明伴侣与角色工作台</text>
+    <text x="0" y="194" fill="#4C4A66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500">零悬停干扰 · 一键导出 .wpet · 拖入即用</text>
+
+    <!-- Crisp metadata chips -->
+    <g transform="translate(0, 232)">
+      <rect x="0" y="0" width="146" height="40" rx="11" fill="#6954DA"/>
+      <text x="73" y="26" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700">v0.1.2 Latest</text>
+
+      <rect x="160" y="0" width="214" height="40" rx="11" fill="#FFFFFF" stroke="#DEDBF0" stroke-width="1"/>
+      <text x="267" y="26" text-anchor="middle" fill="#24223A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600">Win x64 · .NET 4.8</text>
+
+      <rect x="388" y="0" width="136" height="40" rx="11" fill="#E6F7F1"/>
+      <text x="456" y="26" text-anchor="middle" fill="#18785B" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700">MIT Source</text>
+    </g>
+  </g>
+
+  <!-- Right: Native Windows Desktop Layered Window + Dynamic Context Menu Diagram -->
+  <g id="desktop-stage" transform="translate(648, 36)" clip-path="url(#stageClip)">
+    <rect width="500" height="298" rx="18" fill="url(#stageBg)"/>
+    <rect width="500" height="6" fill="url(#accentBar)"/>
+
+    <!-- Window chrome eyebrow -->
+    <circle cx="24" cy="28" r="5" fill="#5A5680"/>
+    <circle cx="42" cy="28" r="5" fill="#5A5680"/>
+    <circle cx="60" cy="28" r="5" fill="#5A5680"/>
+    <text x="82" y="33" fill="#B6B1DB" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600">WS_EX_LAYERED · 透明桌面层</text>
+
+    <!-- Right-click dynamic menu specimen (left side inside stage) -->
+    <g transform="translate(26, 56)">
+      <rect width="206" height="196" rx="13" fill="#FFFFFF"/>
+      <text x="18" y="30" fill="#7D7A96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600">右键动态菜单</text>
+      <line x1="14" y1="42" x2="192" y2="42" stroke="#ECEAF5" stroke-width="1"/>
+
+      <rect x="10" y="50" width="186" height="32" rx="8" fill="#EEEBFF"/>
+      <text x="22" y="72" fill="#5B44D1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700">打开工作台</text>
+
+      <text x="22" y="108" fill="#29283D" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="500">摸摸头  ·  打招呼</text>
+      <text x="22" y="138" fill="#29283D" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="500">其他动作 ▸</text>
+      <line x1="14" y1="152" x2="192" y2="152" stroke="#ECEAF5" stroke-width="1"/>
+      <text x="22" y="179" fill="#6A6882" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16">回到主屏  /  隐藏到托盘</text>
+    </g>
+
+    <!-- Alpha-layered pet frame specimen (right side inside stage) -->
+    <g transform="translate(256, 56)">
+      <rect width="218" height="196" rx="14" fill="url(#alphaGrid)" stroke="#7F6CF0" stroke-width="1.6" stroke-dasharray="6 4"/>
+      <rect x="14" y="14" width="110" height="26" rx="8" fill="#201E36" fill-opacity="0.9"/>
+      <circle cx="28" cy="27" r="4.5" fill="#3EE0B5"/>
+      <text x="40" y="33" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600">正在陪伴</text>
+
+      <!-- Clean original paw badge representing transparent companion -->
+      <g transform="translate(71, 56)">
+        <circle cx="38" cy="38" r="38" fill="#6954DA" fill-opacity="0.22"/>
+        <circle cx="38" cy="38" r="28" fill="#6954DA"/>
+        <g fill="#FFFFFF" transform="translate(18, 18) rotate(-12 20 20)">
+          <ellipse cx="10" cy="17" rx="3" ry="4"/>
+          <ellipse cx="17" cy="11" rx="3.1" ry="4"/>
+          <ellipse cx="25" cy="12" rx="3.1" ry="4"/>
+          <ellipse cx="31" cy="19" rx="2.8" ry="4"/>
+          <path d="M12 24Q20 10 28 25Q31 34 21 31Q19 30 15 31Q7 32 12 24Z"/>
+        </g>
+      </g>
+
+      <!-- Drag .wpet pill -->
+      <rect x="16" y="148" width="186" height="34" rx="10" fill="#6954DA"/>
+      <text x="109" y="171" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700">拖入 .wpet 秒上桌</text>
+    </g>
+
+    <!-- Subtle taskbar strip at bottom -->
+    <rect x="0" y="266" width="500" height="32" rx="0" fill="#141324" fill-opacity="0.85"/>
+    <rect x="196" y="276" width="108" height="12" rx="6" fill="#363357"/>
+    <circle cx="468" cy="282" r="5" fill="#3EE0B5"/>
+  </g>
+</svg>

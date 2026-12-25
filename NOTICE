@@ -1,0 +1,19 @@
+WindowPet (v0.1.2 Open-Source Edition)
+
+Source Code License
+-------------------
+The WindowPet desktop source code in this repository is licensed under the MIT License (see LICENSE).
+
+Third-Party Components
+----------------------
+- Microsoft Edge WebView2 SDK (1.0.2903.40)
+  Copyright (C) Microsoft Corporation. All rights reserved.
+  Licensed under the BSD-style WebView2 SDK License (see vendor/WebView2-LICENSE.txt).
+  The precompiled WebView2 runtime DLLs are not committed to this source repository and are distributed with the official Windows release package or installed via NuGet during local builds.
+
+Runtime Character Assets & Copyright Boundary
+---------------------------------------------
+To keep this open-source repository clean and free of third-party IP or incompatible asset licenses:
+- Precompiled high-definition `.wpet` packages, raw green-screen video masters, and third-party community/fanart character packs (including CC BY-NC-SA 4.0 assets) are intentionally excluded from this MIT source repository.
+- Official runtime packages and downloadable character packs are distributed separately via GitHub Releases and https://windowpet.cn/ under their respective asset terms.
+- Local user-imported images and custom `.wpet` packages stay on the user's device and are never redistributed with the source repository.
