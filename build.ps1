@@ -1,4 +1,4 @@
-param([switch]$ReuseCache)
+﻿param([switch]$ReuseCache,[switch]$CompileOnly)
 $ErrorActionPreference='Stop'
 $null=New-Item -Path (Join-Path $PSScriptRoot 'evidence') -ItemType Directory -Force
 Set-Location -LiteralPath $PSScriptRoot
@@ -32,9 +32,13 @@ if(!$ReuseCache) {
 if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /warnaserror+ /win32icon:icon.ico /reference:System.Web.Extensions.dll,System.Net.Http.dll,System.Windows.Forms.dll,System.IO.Compression.dll /out:tools\WindowPet.exe src\Updates.cs src\Launcher.cs
 if ($LASTEXITCODE -ne 0) {throw 'Launcher compile failed'}
+if($CompileOnly){
+    Write-Output 'WindowPet 1.5 compilation completed. Native self-check not run.'
+    return
+}
 $process=Start-Process -FilePath (Join-Path $PSScriptRoot 'WindowPet.App.exe') -ArgumentList '--check' -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $env:TEMP 'WindowPet74-check-error.txt') -RedirectStandardOutput (Join-Path $env:TEMP 'WindowPet74-check-out.txt')
 $null=$process.Handle
 if (!$process.WaitForExit(300000)) { $process.Kill(); throw 'Check timed out' }
 Get-Content (Join-Path $env:TEMP 'WindowPet74-check-*.txt') -Encoding UTF8 | Tee-Object -FilePath (Join-Path $PSScriptRoot 'evidence/native.txt')
 if ($process.ExitCode -ne 0) {throw "Check failed: $($process.ExitCode)"}
-Write-Output 'WindowPet 0.1.2 check passed'
+Write-Output 'WindowPet 1.5 check passed'

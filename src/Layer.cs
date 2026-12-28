@@ -26,26 +26,49 @@ namespace WindowPet {
             if(resource!=clip) {
                 Stream stream=id>=3 && !motion.IsKitten ? (Stream)File.OpenRead(clip) : Assembly.GetExecutingAssembly().GetManifestResourceStream(clip);
                 if(stream==null) throw new InvalidDataException(clip);
-                var next=new ZipArchive(stream,ZipArchiveMode.Read);
-                if(motion.IsKitten && next.Entries.Count!=768) { next.Dispose(); throw new InvalidDataException(clip); }
-                if(id<3 && next.Entries.Count!=(id==0 ? 194 : 120)) { next.Dispose(); throw new InvalidDataException(clip); }
+                ZipArchive next=null;
+                try {
+                    next=new ZipArchive(stream,ZipArchiveMode.Read);
+                    if(motion.IsKitten && next.Entries.Count!=768)throw new InvalidDataException(clip);
+                    if(id<3 && next.Entries.Count!=(id==0 ? 194 : 120))throw new InvalidDataException(clip);
+                } catch {
+                    if(next!=null)next.Dispose();
+                    else stream.Dispose();
+                    throw;
+                }
                 if(zip!=null) zip.Dispose();
                 zip=next; resource=clip; currentPath=null;
             }
-            var entry=zip.GetEntry(path);
-            if(entry==null) throw new InvalidDataException(clip+"/"+path);
-            using(var stream=entry.Open())
-            using(var original=new Bitmap(stream)) {
-                Size expected=id!=0 ? new Size(384,216) :
-                    ((int)motion.Action<2 ? new Size(420,236) : new Size(280,158));
-                if((id<3 && original.Size!=expected) || original.Width>480 || original.Height>360) throw new InvalidDataException(clip+"/"+path);
-                var next=new Bitmap(original.Width,original.Height,PixelFormat.Format32bppPArgb);
-                using(var gfx=Graphics.FromImage(next)) {
-                    gfx.CompositingMode=CompositingMode.SourceCopy;
-                    gfx.DrawImageUnscaled(original,0,0);
+            try {
+                var entry=zip.GetEntry(path);
+                if(entry==null) throw new InvalidDataException(clip+"/"+path);
+                using(var stream=entry.Open())
+                using(var original=new Bitmap(stream)) {
+                    Size expected=id!=0 ? new Size(384,216) :
+                        ((int)motion.Action<2 ? new Size(420,236) : new Size(280,158));
+                    if((id<3 && original.Size!=expected) || original.Width>480 || original.Height>360) throw new InvalidDataException(clip+"/"+path);
+                    var next=new Bitmap(original.Width,original.Height,PixelFormat.Format32bppPArgb);
+                    try {
+                        using(var gfx=Graphics.FromImage(next)) {
+                            gfx.CompositingMode=CompositingMode.SourceCopy;
+                            gfx.DrawImageUnscaled(original,0,0);
+                        }
+                    } catch {
+                        next.Dispose();
+                        throw;
+                    }
+                    if(current!=null) current.Dispose();
+                    current=next; currentPath=path; return current;
                 }
-                if(current!=null) current.Dispose();
-                current=next; currentPath=path; return current;
+            } catch {
+                ReleaseFile(clip);
+                throw;
+            }
+        }
+        public void ReleaseFile(string filePath) {
+            if(zip==null) return;
+            if(String.IsNullOrEmpty(filePath) || String.Equals(resource,filePath,StringComparison.OrdinalIgnoreCase)) {
+                zip.Dispose(); zip=null; resource=null; currentPath=null;
             }
         }
         public void Dispose() {

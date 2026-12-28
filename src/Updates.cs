@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -24,7 +25,7 @@ namespace WindowPet {
 
     // The website, user input and WebView never supply the update source or an executable path.
     internal static class Updates {
-        internal const string Current="0.1.2";
+        internal const string Current="1.5.0";
         internal const int Restart=42;
         const int MB=1024*1024;
         const string Feed="https://api.github.com/repos/panda008006/WindowPet/releases/latest";
@@ -161,6 +162,22 @@ namespace WindowPet {
             return Plain(stamp) && File.ReadAllText(stamp).Trim()=="windowpet-1" &&
                 Plain(Path.Combine(root,"WindowPet.exe")) && Executable(root,Current)!=null && ReadPointer(root,"active")==Current ? root : null;
         }
+        static FileStream LockPointers(string root){
+            // Leave the lock file in place so all processes contend for the same file.
+            string path=Path.Combine(root,".windowpet-pointer.lock");
+            var wait=Stopwatch.StartNew();
+            while(true){
+                if(File.Exists(path))Require(Plain(path));
+                try {
+                    return new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+                } catch(IOException error) {
+                    int code=error.HResult&0xffff;
+                    if(code!=32 && code!=33)throw;
+                    if(wait.ElapsedMilliseconds>=2000)return null;
+                    Thread.Sleep(25);
+                }
+            }
+        }
         static void Activate(string root,string expected,string version){
             Require(Number(version) && expected!=version && ReadPointer(root,"active")==expected && Executable(root,version)!=null);
             string tmp=Path.Combine(root,".new-"+Guid.NewGuid().ToString("N"));
@@ -174,12 +191,25 @@ namespace WindowPet {
             } finally { if(File.Exists(tmp))File.Delete(tmp); }
         }
         internal static bool Rollback(string root,string current,Func<string,bool> probe) {
-            if(root==null || ReadPointer(root,"active")!=current)return false;
+            if(root==null || current==null || ReadPointer(root,"active")!=current)return false;
             string prior=ReadPointer(root,"previous");
             string exe=Executable(root,prior);
-            if(exe==null || prior==current || !probe(exe))return false;
-            Activate(root,current,prior);
-            return true;
+            if(exe==null || prior==current)return false;
+            // Keep the probed executable stable across the probe and pointer commit.
+            using(var target=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                try {
+                    if(!probe(exe))return false;
+                } catch(Win32Exception error) {
+                    RecordStartFailure("probe",error);
+                    return false;
+                }
+                using(var commit=LockPointers(root)){
+                    if(commit==null || ReadPointer(root,"active")!=current ||
+                        ReadPointer(root,"previous")!=prior || Executable(root,prior)!=exe)return false;
+                    Activate(root,current,prior);
+                    return true;
+                }
+            }
         }
         static bool Allowed(string path) {
             if(Required.Contains(path) || path=="使用说明.md")return true;
@@ -239,6 +269,7 @@ namespace WindowPet {
         internal static void Install(string root,string current,ReleaseAsset asset,string file,Func<string,bool> probe){
             Require(Number(asset.Version) && Number(current) && new Version(asset.Version)>new Version(current));
             Require(asset.Url==Address(asset.Version) && ReadPointer(root,"active")==current && Executable(root,current)!=null);
+            string expectedPrevious=ReadPointer(root,"previous");
             string target=Folder(root,asset.Version);
             string stage=Path.GetFullPath(Path.Combine(root,".stage-"+Guid.NewGuid().ToString("N")));
             Require(!Directory.Exists(stage) && Path.GetDirectoryName(stage)==Path.GetFullPath(root).TrimEnd('\\'));
@@ -252,17 +283,30 @@ namespace WindowPet {
                 }
                 string program=Path.Combine(stage,ProgramFile);
                 Require(probe(program));
-                if(Directory.Exists(target))SameTree(stage,target);
-                else Directory.Move(stage,target);
-                Activate(root,current,asset.Version);
+                using(var commit=LockPointers(root)){
+                    Require(commit!=null && ReadPointer(root,"active")==current &&
+                            ReadPointer(root,"previous")==expectedPrevious && Executable(root,current)!=null);
+                    if(Directory.Exists(target))SameTree(stage,target);
+                    else Directory.Move(stage,target);
+                    Activate(root,current,asset.Version);
+                }
             } finally {
                 if(Directory.Exists(stage) && Plain(stage))Directory.Delete(stage,true);
             }
         }
+        internal static void RecordStartFailure(string phase,Win32Exception error){
+            string message="WindowPet "+phase+" could not start (Win32 "+error.NativeErrorCode+").";
+            Console.Error.WriteLine(message);
+            using(var listener=new DefaultTraceListener())listener.WriteLine(message);
+        }
         internal static bool Probe(string exe){
             var start=new ProcessStartInfo(exe,"--check"){UseShellExecute=false,CreateNoWindow=true,
                 WorkingDirectory=Path.GetDirectoryName(exe),WindowStyle=ProcessWindowStyle.Hidden};
-            using(var process=Process.Start(start)){
+            Process child;
+            try { child=Process.Start(start); }
+            catch(Win32Exception error){RecordStartFailure("probe",error);return false;}
+            if(child==null)return false;
+            using(var process=child){
                 if(!process.WaitForExit(300000)){process.Kill();return false;}
                 return process.ExitCode==0;
             }

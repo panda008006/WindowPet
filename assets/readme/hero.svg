@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="370" viewBox="0 0 1200 370" role="img" aria-labelledby="title desc">
-  <title id="title">WindowPet v0.1.2 — Windows 桌面透明伴侣与角色工作台</title>
-  <desc id="desc">干净轻量的 Windows 桌面透明桌宠与 WebView2 角色工作台，支持零悬停干扰桌面交互、.wpet 一键导出与双击拖入直装，以及配合 WindowPet-Skill 用 AI 自建桌宠。</desc>
+  <title id="title">WindowPet v1.5.0 — Windows 桌面透明伴侣与角色工作台</title>
+  <desc id="desc">WindowPet 1.5 支持在 Windows 桌面上养宠物，用图片或视频创作角色，分享和撤回作品。</desc>
 
   <defs>
     <radialGradient id="bgGlow" cx="84%" cy="16%" r="58%">
@@ -44,17 +44,17 @@
       </g>
     </g>
 
-    <text x="58" y="29" fill="#6954DA" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" letter-spacing="0.8">WINDOWS DESKTOP COMPANION · v0.1.2</text>
+    <text x="58" y="29" fill="#6954DA" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" letter-spacing="0.8">WINDOWS DESKTOP COMPANION · 1.5</text>
 
     <text x="0" y="110" fill="#24223A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="58" font-weight="800" letter-spacing="-1.2">WindowPet</text>
 
-    <text x="0" y="160" fill="#4C4A66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500">干净轻量的 Windows 桌面透明伴侣与角色工作台</text>
-    <text x="0" y="194" fill="#4C4A66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500">零悬停干扰 · 一键导出 .wpet · 拖入即用</text>
+    <text x="0" y="160" fill="#4C4A66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500">Windows 桌宠与角色工作台</text>
+    <text x="0" y="194" fill="#4C4A66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500">豆包提示词 · 动作拼装 · .wpet 分享</text>
 
     <!-- Crisp metadata chips -->
     <g transform="translate(0, 232)">
       <rect x="0" y="0" width="146" height="40" rx="11" fill="#6954DA"/>
-      <text x="73" y="26" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700">v0.1.2 Latest</text>
+      <text x="73" y="26" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700">v1.5.0 Latest</text>
 
       <rect x="160" y="0" width="214" height="40" rx="11" fill="#FFFFFF" stroke="#DEDBF0" stroke-width="1"/>
       <text x="267" y="26" text-anchor="middle" fill="#24223A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600">Win x64 · .NET 4.8</text>
@@ -112,7 +112,7 @@
 
       <!-- Drag .wpet pill -->
       <rect x="16" y="148" width="186" height="34" rx="10" fill="#6954DA"/>
-      <text x="109" y="171" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700">拖入 .wpet 秒上桌</text>
+      <text x="109" y="171" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700">拖入 .wpet</text>
     </g>
 
     <!-- Subtle taskbar strip at bottom -->

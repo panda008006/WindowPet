@@ -15,12 +15,14 @@ using System.Windows.Forms;
 
 namespace WindowPet {
     internal class Entry {
-        public string key, name, by, info, url, digest;
+        public string key, name, by, info, url, digest, group, source, coverUrl;
         public int id;
         public int[] counts, rates;
         public string[] labels;
         public bool rich;
+        public long bytes;
         internal string file;
+        internal Entry Copy(){return (Entry)MemberwiseClone();}
     }
     internal sealed class ZipPack {
         public string[][] clips {get;set;}
@@ -59,15 +61,26 @@ namespace WindowPet {
         internal static Dictionary<int,Entry> Library=new Dictionary<int,Entry>();
         internal static readonly Dictionary<string,Entry> Online=new Dictionary<string,Entry>();
         internal static JavaScriptSerializer Json {get{return new JavaScriptSerializer{MaxJsonLength=190*MB,RecursionLimit=24};}}
-        static readonly HttpClient net=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromSeconds(60)};
+        static readonly HttpClient net=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromSeconds(180)};
         internal static readonly Act[] CustomActs={Act.Idle,Act.Wave,Act.Lift,Act.Jump,Act.Look,Act.Snack,Act.Bubble,Act.Stretch,Act.Signature};
         static readonly string[] DefaultLabels={"待机","打招呼","拖拽","动作 4","动作 5","动作 6","动作 7","动作 8","动作 9"};
+        static readonly HashSet<string> ValidGroups=new HashSet<string>(StringComparer.Ordinal){"pet","cartoon","ai","anime","meme","custom"};
+        internal static string NormalizeGroup(string g){
+            string s=(g??"").Trim().ToLowerInvariant();
+            return ValidGroups.Contains(s)?s:"";
+        }
         internal static bool Personal(Entry entry){return entry.key.StartsWith("local-",StringComparison.Ordinal);}
+        internal static string InferSource(Entry entry){
+            if(!String.IsNullOrEmpty(entry.source))return entry.source;
+            if(Personal(entry))return "local";
+            if(entry.key!=null && entry.key.StartsWith("submission-",StringComparison.Ordinal))return "community";
+            return "official";
+        }
         internal static bool IsRich(int id){Entry e;return Library.TryGetValue(id,out e) && (e.rich || (e.labels==null && (e.counts.Length==5 || e.counts.Length==9)));}
         internal static bool HasSleep(int id){Entry e;return Library.TryGetValue(id,out e) && IsRich(id) && e.counts.Length==9;}
         internal static bool HasSurprise(int id){Entry e;return Library.TryGetValue(id,out e) && IsRich(id) && e.counts.Length==9;}
         internal static bool IsCustomMulti(int id){Entry e;return Library.TryGetValue(id,out e) && !IsRich(id) && e.counts.Length>=2;}
-        internal static bool ValidCountLen(Entry e){int n=e.counts==null?0:e.counts.Length;return Personal(e)?(n>=1 && n<=9):(n>=3 && n<=9);}
+        internal static bool ValidCountLen(Entry e){int n=e.counts==null?0:e.counts.Length;return n>=1 && n<=9;}
         internal static string ActionLabel(int id,int slot){
             Entry e;
             if(Library.TryGetValue(id,out e) && e.labels!=null && slot>=0 && slot<e.labels.Length && !String.IsNullOrWhiteSpace(e.labels[slot]))
@@ -162,12 +175,15 @@ namespace WindowPet {
                         if(e.id<3 || e.id>=10000 || e.name.Length>80 || !Regex.IsMatch(e.key,"^[a-z0-9-]{1,90}$") ||
                            !ValidCountLen(e) || e.rates.Length!=e.counts.Length || (e.labels!=null && e.labels.Length!=e.counts.Length) || z.Entries.Count!=1+e.counts.Sum()) continue;
                         for(int j=0;j<e.counts.Length;j++){
-                            if(e.counts[j]<(Personal(e)?1:2) || e.counts[j]>180 || e.rates[j]<1 || e.rates[j]>30) throw new InvalidDataException();
+                            if(e.counts[j]<1 || e.counts[j]>180 || e.rates[j]<1 || e.rates[j]>30) throw new InvalidDataException();
                             for(int i=0;i<e.counts[j];i++){
                                 var part=z.GetEntry(j+"/"+i+".png");
                                 if(part==null || part.Length>MB) throw new InvalidDataException();
                             }
                         }
+                        e.group=NormalizeGroup(e.group);
+                        e.source=InferSource(e);
+                        e.bytes=new FileInfo(file).Length;
                         e.file=file;Library.Add(e.id,e);
                     }
                 }catch(Exception){continue;}
@@ -188,7 +204,7 @@ namespace WindowPet {
             using(var output=item.Open())output.Write(b,0,b.Length);
         }
         static async Task<byte[]> Fetch(string path,int max){
-            using(var cts=new System.Threading.CancellationTokenSource(45000))
+            using(var cts=new System.Threading.CancellationTokenSource(120000))
             using(var r=await net.GetAsync(Host+path,HttpCompletionOption.ResponseHeadersRead,cts.Token).ConfigureAwait(false)){
                 r.EnsureSuccessStatusCode();
                 if(r.Content.Headers.ContentLength>max) throw new InvalidDataException("文件过大。");
@@ -215,13 +231,18 @@ namespace WindowPet {
                    !d.ContainsKey("validationStatus") || Convert.ToString(d["validationStatus"])!="passed" ||
                    !d.ContainsKey("delivery") || !d.ContainsKey("reviewStatus"))continue;
                 var delivery=d["delivery"] as Dictionary<string,object>;
-                if((string)d["reviewStatus"]!="approved" || delivery==null || !true.Equals(delivery["available"]))continue;
+                string rev=Convert.ToString(d["reviewStatus"]);
+                if((rev!="approved" && rev!="auto_published") || delivery==null || !true.Equals(delivery["available"]))continue;
                 if(!delivery.ContainsKey("sha256") || !Regex.IsMatch(Convert.ToString(delivery["sha256"]),@"\A[a-fA-F0-9]{64}\z") ||
                    !delivery.ContainsKey("downloadUrl"))continue;
                 string url=Convert.ToString(delivery["downloadUrl"]);
                 if(!Regex.IsMatch(url,@"^/api/submissions/submission-[a-zA-Z0-9-]+/package$"))continue;
                 string key=url.Split('/')[3];
-                Online[key]=new Entry{key=key,url="/pet-api"+url,name=(string)d["displayName"],by=(string)d["owner"],info=(string)d["description"],digest=Convert.ToString(delivery["sha256"])};
+                string coverUrl=d.ContainsKey("coverUrl") && !String.IsNullOrWhiteSpace(Convert.ToString(d["coverUrl"]))
+                    ? Convert.ToString(d["coverUrl"])
+                    : "/api/submissions/"+key+"/cover";
+                if(!coverUrl.StartsWith("/pet-api",StringComparison.Ordinal))coverUrl="/pet-api"+coverUrl;
+                Online[key]=new Entry{key=key,url="/pet-api"+url,coverUrl=Host+coverUrl,name=(string)d["displayName"],by=(string)d["owner"],info=Convert.ToString(d.ContainsKey("description")?d["description"]:""),digest=Convert.ToString(delivery["sha256"])};
             }
             return Online.Values.ToArray();
         }
@@ -254,7 +275,7 @@ namespace WindowPet {
             int i=Array.IndexOf(Sources,key);
             if(i>=0)return new Entry{key=key,name=Titles[i],by="WindowPet"};
             if(!Online.ContainsKey(key))throw new InvalidDataException("请重新刷新角色列表。");
-            return Online[key];
+            return Online[key].Copy();
         }
         public static async Task<ZipPack> DownloadPack(string key){
             var entry=Find(key);
@@ -338,9 +359,9 @@ namespace WindowPet {
                 } else {
                     richAnim=false;
                     if(!personal){
+                        if(!animations.ContainsKey("idle"))throw new InvalidDataException("角色包必须包含 idle 待机动作。");
                         foreach(string core in slots){
-                            if(!animations.ContainsKey(core))throw new InvalidDataException("公开投稿角色包必须包含 idle、click、drag 三个基础动作。");
-                            orderedKeys.Add(core);
+                            if(animations.ContainsKey(core))orderedKeys.Add(core);
                         }
                     } else {
                         foreach(string core in slots){
@@ -392,7 +413,6 @@ namespace WindowPet {
                     labels.Add(label);
                     rates.Add(fps);
                 }
-                if(!personal && output.Count<3)throw new InvalidDataException("公开投稿至少需要 3 组不重复的动作。");
                 if(output.Count==0)throw new InvalidDataException("角色包中没有有效动作素材。");
                 return new ZipPack{clips=output.ToArray(),labels=richAnim?null:labels.ToArray(),rates=rates.ToArray(),rich=richAnim,name=packName};
             }
@@ -414,20 +434,18 @@ namespace WindowPet {
             int w=bmp.Width, h=bmp.Height;
             var data=bmp.LockBits(new Rectangle(0,0,w,h),System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             try {
-                int stride=Math.Abs(data.Stride);
-                byte[] buf=new byte[stride*h];
-                System.Runtime.InteropServices.Marshal.Copy(data.Scan0,buf,0,buf.Length);
-                int clear=0, solid=0, total=w*h;
+                var row=new byte[w*4];
+                int clear=0,solid=0,minClear=w*h/100,minSolid=w*h/400;
                 for(int y=0;y<h;y++){
-                    int row=y*stride;
+                    System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),row,0,row.Length);
                     for(int x=0;x<w;x++){
-                        byte a=buf[row+x*4+3];
+                        byte a=row[x*4+3];
                         if(a<16)clear++;
                         if(a>140)solid++;
                     }
+                    if(clear>=minClear && solid>=minSolid)return;
                 }
-                if(clear<total/100 || solid<total/400)
-                    throw new InvalidDataException("图片需要透明背景和清晰可见的角色。");
+                throw new InvalidDataException("图片需要透明背景和清晰可见的角色。");
             } finally {
                 bmp.UnlockBits(data);
             }
@@ -510,28 +528,19 @@ namespace WindowPet {
             petId=ImportLocal(CleanName(!String.IsNullOrWhiteSpace(zp.name)?zp.name:fallbackName),frames);
             return true;
         }
-        public static void ExportWpet(int id,string outPath){
+        public static byte[] ExportWpetBytes(int id){
             if(id<3 || id>=10000 || !Library.ContainsKey(id))throw new InvalidDataException("当前角色不支持导出。");
-            if(String.IsNullOrWhiteSpace(outPath))throw new InvalidDataException("导出路径无效。");
             var e=Library[id];
-            string dir=Path.GetDirectoryName(Path.GetFullPath(outPath));
-            if(!String.IsNullOrEmpty(dir))Directory.CreateDirectory(dir);
-            string temp=outPath+".part";
-            try {
-                string v75Id;
-                if(V75Map.TryGetValue(e.key,out v75Id)){
-                    string localPack=Path.Combine(Application.StartupPath,"packs_v75",v75Id+".wpet");
-                    if(!File.Exists(localPack))localPack=Path.Combine(Application.StartupPath,"site_export",v75Id,v75Id+".wpet");
-                    if(File.Exists(localPack)){
-                        File.Copy(localPack,temp,true);
-                        if(File.Exists(outPath))File.Replace(temp,outPath,null);
-                        else File.Move(temp,outPath);
-                        return;
-                    }
-                }
-                bool rich=IsRich(id);
+            string v75Id;
+            if(V75Map.TryGetValue(e.key,out v75Id)){
+                string localPack=Path.Combine(Application.StartupPath,"packs_v75",v75Id+".wpet");
+                if(!File.Exists(localPack))localPack=Path.Combine(Application.StartupPath,"site_export",v75Id,v75Id+".wpet");
+                if(File.Exists(localPack))return File.ReadAllBytes(localPack);
+            }
+            bool rich=IsRich(id);
+            using(var ms=new MemoryStream()){
                 using(var src=new ZipArchive(File.OpenRead(e.file),ZipArchiveMode.Read))
-                using(var dst=new ZipArchive(File.Create(temp),ZipArchiveMode.Create)){
+                using(var dst=new ZipArchive(ms,ZipArchiveMode.Create,true)){
                     byte[] cover=Read(src.GetEntry("0/0.png"),MB);
                     Put(dst,"pet/preview.png",cover);
                     Put(dst,"pet/static.png",cover);
@@ -568,6 +577,17 @@ namespace WindowPet {
                     };
                     Put(dst,"pet/asset.json",Encoding.UTF8.GetBytes(Json.Serialize(meta)));
                 }
+                return ms.ToArray();
+            }
+        }
+        public static void ExportWpet(int id,string outPath){
+            if(String.IsNullOrWhiteSpace(outPath))throw new InvalidDataException("导出路径无效。");
+            byte[] data=ExportWpetBytes(id);
+            string dir=Path.GetDirectoryName(Path.GetFullPath(outPath));
+            if(!String.IsNullOrEmpty(dir))Directory.CreateDirectory(dir);
+            string temp=outPath+".part";
+            try {
+                File.WriteAllBytes(temp,data);
                 if(File.Exists(outPath))File.Replace(temp,outPath,null);
                 else File.Move(temp,outPath);
             } finally {
@@ -587,10 +607,11 @@ namespace WindowPet {
             var entry=Find(key);
             entry.labels=input!=null ? input.labels : null;
             entry.rich=input!=null && input.rich;
+            entry.source=key.StartsWith("submission-",StringComparison.Ordinal)?"community":"official";
             return Store(entry,input);
         }
         // Personal imports never enter the public submission or networking code.
-        public static int ImportLocal(string name, Frames input) {
+        public static int ImportLocal(string name, Frames input, string group=null) {
             name=(name??"").Trim();
             if(name.Length<1 || name.Length>40 || name.Any(Char.IsControl))
                 throw new InvalidDataException("请使用 1 到 40 个字的角色名。");
@@ -603,68 +624,148 @@ namespace WindowPet {
                     hashes.Add(Digest(Convert.FromBase64String(input.images[j][i])));
             }
             string key="local-"+Digest(Encoding.UTF8.GetBytes(String.Join("",hashes)));
-            var entry=new Entry{key=key,name=name,by="仅本机",labels=input.images.Length>1?input.labels:null,rich=input.rich};
+            var entry=new Entry{key=key,name=name,by="自制",group=NormalizeGroup(group),source="local",labels=input.images.Length>1?input.labels:null,rich=input.rich};
             return Store(entry,input);
+        }
+        internal static Action<string> ReleaseInstalledFile {get;set;}
+        static string StagingPath(){return Path.Combine(Root,"wp-staging-"+Guid.NewGuid().ToString("N")+".part");}
+        static void RemoveTempFile(string file){
+            try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
         static int Store(Entry e,Frames input) {
             var existing=Library.Values.FirstOrDefault(x=>x.key==e.key);
             if(existing!=null && existing.counts.Length>=input.images.Length)return existing.id;
             bool personal=Personal(e);
+            bool community=!personal && e.source=="community";
             e.id=existing!=null ? existing.id : Enumerable.Range(3,9997).First(x=>!Library.ContainsKey(x));
             e.counts=input.images.Select(x=>x.Length).ToArray(); e.rates=input.rates;
+            e.group=NormalizeGroup(e.group);
+            e.source=InferSource(e);
             if(e.labels!=null){
                 if(e.labels.Length!=e.counts.Length) e.labels=null;
                 else e.labels=e.labels.Select((x,idx)=>{string t=(x??"").Trim();return t.Length==0?("动作 "+(idx+1)):(t.Length>24?t.Substring(0,24):t);}).ToArray();
             }
-            if(!ValidCountLen(e) || e.rates.Length!=e.counts.Length || e.counts.Any(x=>x<(personal?1:2) || x>180) || e.rates.Any(x=>x<1 || x>30))throw new InvalidDataException("动作帧数或速度无效。");
-            var file=Path.Combine(Root,Guid.NewGuid().ToString("N")+".wp62");
-            var temp=file+".part";
+            if(!ValidCountLen(e) || e.rates.Length!=e.counts.Length || e.counts.Any(x=>x<1 || x>180) || e.rates.Any(x=>x<1 || x>30))throw new InvalidDataException("动作帧数或速度无效。");
+            var file=existing!=null ? existing.file : Path.Combine(Root,Guid.NewGuid().ToString("N")+".wp62");
+            var temp=StagingPath();
             try {
                 using(var z=new ZipArchive(File.Create(temp),ZipArchiveMode.Create)){
                     var all=new HashSet<string>();
                     for(int j=0;j<e.counts.Length;j++){
-                        var unique=new HashSet<string>();
+                        var fingerprints=new List<string>();
                         for(int i=0;i<e.counts[j];i++){
                             var b=Convert.FromBase64String(input.images[j][i]);
                             if(b.Length<32 || b.Length>MB || BitConverter.ToUInt32(b,0)!=0x474e5089 ||
                                b[16]+b[17]+b[20]+b[21]!=0 || b[18]*256+b[19]>480 || b[22]*256+b[23]>360) throw new InvalidDataException("无效帧。");
-                            unique.Add(Digest(b)); Put(z,j+"/"+i+".png",b);
+                            fingerprints.Add(Digest(b)); Put(z,j+"/"+i+".png",b);
                         }
-                        if(!personal && (unique.Count<2 || !all.Add(string.Join("",unique))))throw new InvalidDataException("发现静止或重复的动作，请更换素材。");
+                        if(community && !all.Add(String.Concat(fingerprints)))
+                            throw new InvalidDataException("不同动作的动画素材不能完全重复。");
+                        if(!personal && !community && e.counts.Length>1){
+                            var unique=new HashSet<string>(fingerprints);
+                            if(unique.Count<2 || !all.Add(String.Concat(unique)))
+                                throw new InvalidDataException("发现静止或重复的动作，请更换素材。");
+                        }
                     }
-                    Put(z,"pet.json",Encoding.UTF8.GetBytes(Json.Serialize(new {e.id,e.key,e.name,e.by,e.counts,e.rates,e.labels,e.rich})));
+                    Put(z,"pet.json",Encoding.UTF8.GetBytes(Json.Serialize(new {e.id,e.key,e.name,e.by,e.group,e.source,e.counts,e.rates,e.labels,e.rich})));
                 }
-                File.Move(temp,file);
-                if(existing!=null){
-                    string oldFile=existing.file;
-                    Library.Remove(existing.id);
-                    try{if(File.Exists(oldFile))File.Delete(oldFile);}catch(IOException){}
+                long finalBytes=new FileInfo(temp).Length;
+                if(personal && finalBytes>30L*MB)throw new InvalidDataException("本地角色包不能超过 30 MB，请减少帧数后重试。");
+                if(existing==null)File.Move(temp,file);
+                else {
+                    if(ReleaseInstalledFile!=null)ReleaseInstalledFile(file);
+                    File.Replace(temp,file,null);
                 }
-                e.file=file; Library.Add(e.id,e);return e.id;
-            } finally {if(File.Exists(temp)) File.Delete(temp);}
+                e.bytes=finalBytes; e.file=file; Library[e.id]=e;return e.id;
+            } finally {RemoveTempFile(temp);}
+        }
+        public static bool DeletePet(int id, Action<string> releaseFile){
+            Entry e;
+            if(id<3 || id>=10000 || !Library.TryGetValue(id,out e))throw new InvalidDataException("内置角色不可删除。");
+            if(releaseFile!=null)releaseFile(e.file);
+            if(!String.IsNullOrEmpty(e.file))File.Delete(e.file);
+            Library.Remove(id);
+            return true;
+        }
+        public static Entry RenamePet(int id, string newName, string newGroup, Action<string> releaseFile){
+            Entry e;
+            if(id<3 || id>=10000 || !Library.TryGetValue(id,out e))throw new InvalidDataException("内置角色不可编辑。");
+            string name=(newName??"").Trim();
+            if(name.Length<1 || name.Length>40 || name.Any(Char.IsControl))
+                throw new InvalidDataException("请使用 1 到 40 个字的角色名。");
+            string group=NormalizeGroup(newGroup);
+            string oldFile=e.file;
+            string temp=StagingPath();
+            try {
+                using(var src=new ZipArchive(File.OpenRead(oldFile),ZipArchiveMode.Read))
+                using(var dst=new ZipArchive(File.Create(temp),ZipArchiveMode.Create)){
+                    foreach(var part in src.Entries){
+                        if(part.FullName=="pet.json")continue;
+                        Put(dst,part.FullName,Read(part,MB));
+                    }
+                    Put(dst,"pet.json",Encoding.UTF8.GetBytes(Json.Serialize(new {e.id,e.key,name,e.by,group,source=InferSource(e),e.counts,e.rates,e.labels,e.rich})));
+                }
+                long bytes=new FileInfo(temp).Length;
+                if(releaseFile!=null)releaseFile(oldFile);
+                File.Replace(temp,oldFile,null);
+                e.name=name; e.group=group; e.bytes=bytes;
+                return e;
+            } finally {RemoveTempFile(temp);}
+        }
+        public static long LocalStorageBytes(){
+            if(!Directory.Exists(Root))return 0;
+            long total=0;
+            try {
+                foreach(var f in Directory.GetFiles(Root,"*.wp62")) total+=new FileInfo(f).Length;
+                foreach(var f in Directory.GetFiles(Root,"*.part")) total+=new FileInfo(f).Length;
+                foreach(var f in Directory.GetFiles(Root,"*.tmp")) total+=new FileInfo(f).Length;
+            } catch(Exception){}
+            return total;
+        }
+        public static long CleanUnusedCache(){
+            if(!Directory.Exists(Root))return 0;
+            long freed=0;
+            DateTime cutoff=DateTime.UtcNow.AddDays(-1);
+            foreach(var path in Directory.GetFiles(Root,"wp-staging-*.part")){
+                if(!Regex.IsMatch(Path.GetFileName(path),@"\Awp-staging-[a-f0-9]{32}\.part\z"))continue;
+                try {
+                    var file=new FileInfo(path);
+                    if((file.Attributes&FileAttributes.ReparsePoint)!=0 || file.LastWriteTimeUtc>=cutoff)continue;
+                    long bytes;
+                    using(var handle=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None,4096,FileOptions.DeleteOnClose)){
+                        bytes=handle.Length;
+                    }
+                    freed+=bytes;
+                } catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+            return freed;
         }
         public static byte[] Bundle(string name,string author,string[] data,string cover){
             return Bundle(name,author,data,slots,new[]{"待机","点击","拖拽"},cover);
         }
         public static byte[] Bundle(string name,string author,string[] data,string[] keys,string[] labels,string cover){
-            if(data==null || data.Length<3 || data.Length>9 || data.Distinct().Count()!=data.Length)
-                throw new InvalidDataException("请提供 3 到 9 段互不重复的动态 WebP 动画。");
+            if(data==null || data.Length<1 || data.Length>9 || data.Distinct().Count()!=data.Length)
+                throw new InvalidDataException("请提供 1 到 9 段互不重复的动态 WebP 或 PNG 动画。");
             using(var ms=new MemoryStream()){
                 using(var z=new ZipArchive(ms,ZipArchiveMode.Create,true)){
                     var actions=new Dictionary<string,object>();
                     var usedKeys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     for(int i=0;i<data.Length;i++){
                         string rawKey=(keys!=null && i<keys.Length && !String.IsNullOrWhiteSpace(keys[i])) ? keys[i].Trim().ToLowerInvariant() : (i<3?slots[i]:"action_"+(i+1));
-                        string key=i<3 ? slots[i] : Regex.Replace(rawKey,@"[^a-z0-9_-]+","_").Trim('_');
+                        string key=i==0 ? "idle" : (i<3 && (rawKey=="click"||rawKey=="drag") ? rawKey : Regex.Replace(rawKey,@"[^a-z0-9_-]+","_").Trim('_'));
                         if(String.IsNullOrEmpty(key) || key.Length>24 || !usedKeys.Add(key)) key="action_"+(i+1);
                         usedKeys.Add(key);
                         string label=(labels!=null && i<labels.Length && !String.IsNullOrWhiteSpace(labels[i])) ? labels[i].Trim() : FriendlyActionLabel(key,i);
                         if(label.Length>24)label=label.Substring(0,24);
-                        string path=key+".webp";
                         byte[] raw=Convert.FromBase64String(data[i]);
-                        if(raw.Length>12*MB || raw.Length<20 || Encoding.ASCII.GetString(raw,8,4)!="WEBP")throw new InvalidDataException("请使用动态 WebP 文件。");
+                        bool isWebp=raw.Length>=20 && Encoding.ASCII.GetString(raw,8,4)=="WEBP";
+                        bool isPng=IsPngBytes(raw);
+                        if(raw.Length>12*MB || (!isWebp && !isPng))throw new InvalidDataException("请使用透明 WebP 或 PNG 文件。");
+                        string ext=isWebp ? ".webp" : ".png";
+                        string path=key+ext;
                         Put(z,"pet/"+path,raw);
-                        actions[key]=new {video=path,loop=(key=="idle"||key=="drag"),label=label};
+                        if(isWebp) actions[key]=new {video=path,loop=(key=="idle"||key=="drag"),label=label};
+                        else actions[key]=new {frames=new[]{path},fps=12,loop=(key=="idle"||key=="drag"),label=label};
                     }
                     var preview=Convert.FromBase64String(cover);
                     Put(z,"pet/preview.png",preview);Put(z,"pet/static.png",preview);
@@ -673,23 +774,82 @@ namespace WindowPet {
                 return ms.ToArray();
             }
         }
-        static string lastSent, requestKey;
+        sealed class SubmissionAttempt {
+            internal readonly string Key=Guid.NewGuid().ToString("N");
+            internal TaskCompletionSource<SubmissionResult> InFlight {get;set;}
+        }
+        sealed class CompletedSubmission {
+            internal string Fingerprint {get;set;}
+            internal long Through {get;set;}
+            internal SubmissionResult Result {get;set;}
+        }
+        static long submissionSequence;
+        static readonly SortedSet<long> ActiveSubmissions=new SortedSet<long>();
+        static readonly Dictionary<string,SubmissionAttempt> PendingSubmissions=new Dictionary<string,SubmissionAttempt>(StringComparer.Ordinal);
+        static readonly List<CompletedSubmission> CompletedSubmissions=new List<CompletedSubmission>();
         static string ReceiptPath {get{return Path.Combine(Root,"submissions.jsonl");}}
-        internal static bool HasReceipt {get{return File.Exists(ReceiptPath);}}
+        static readonly object ReceiptLock=new object();
+        static readonly HashSet<string> ConfirmedWithdrawals=new HashSet<string>(StringComparer.Ordinal);
+        static readonly Regex SubmissionIdPattern=new Regex(@"\Asubmission-[0-9a-f-]{36}\z");
+        static readonly Regex TrackingPattern=new Regex(@"\A[A-Za-z0-9_-]{20,128}\z");
+        sealed class SubmissionReceipt {
+            public string id {get;set;}
+            public string name {get;set;}
+            public string token {get;set;}
+        }
+        internal sealed class SubmissionResult {
+            public string id {get;set;}
+            public string status {get;set;}
+        }
+        static string[] ReadReceiptLines(){return File.Exists(ReceiptPath)?File.ReadAllLines(ReceiptPath):new string[0];}
+        static SubmissionReceipt ReadReceipt(string line){
+            if(String.IsNullOrWhiteSpace(line) || line.Length>4096)return null;
+            try{return Json.Deserialize<SubmissionReceipt>(line);}
+            catch(ArgumentException){return null;}catch(InvalidOperationException){return null;}
+        }
+        static void WriteReceiptLines(IEnumerable<string> lines){
+            string path=ReceiptPath;
+            string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try {
+                File.WriteAllLines(temp,lines);
+                if(File.Exists(path))File.Replace(temp,path,null);
+                else File.Move(temp,path);
+            } finally {RemoveTempFile(temp);}
+        }
+        internal static bool HasReceipt {get{lock(ReceiptLock)return ReadReceiptLines().Any(x=>!String.IsNullOrWhiteSpace(x));}}
+        internal static object[] ListReceipts(){
+            lock(ReceiptLock){
+                var seen=new HashSet<string>(StringComparer.Ordinal);
+                return ReadReceiptLines().Reverse().Select(ReadReceipt)
+                    .Where(x=>x!=null && !String.IsNullOrEmpty(x.id) && seen.Add(x.id))
+                    .Select(x=>(object)new {x.id,x.name}).ToArray();
+            }
+        }
+        static Dictionary<string,object> ReadResponse(string json){
+            try{return Json.Deserialize<Dictionary<string,object>>(json);}
+            catch(ArgumentException){return null;}catch(InvalidOperationException){return null;}
+        }
+        static object Field(Dictionary<string,object> item,string key){
+            object value;
+            return item!=null && item.TryGetValue(key,out value)?value:null;
+        }
         static string Fingerprint(Stream video,string fields,byte[] pack) {
             using(var h=SHA256.Create()){
-                var clip=Convert.ToBase64String(h.ComputeHash(video));
-                video.Position=0;
+                string clip="";
+                if(video!=null){
+                    clip=Convert.ToBase64String(h.ComputeHash(video));
+                    video.Position=0;
+                }
                 return Digest(Encoding.UTF8.GetBytes(fields+"|"+Digest(pack)+"|"+clip));
             }
         }
         public static async Task<string> LatestStatus(){
-            var line=HasReceipt?File.ReadLines(ReceiptPath).LastOrDefault(x=>x.Length>0 && x.Length<=4096):null;
-            if(line==null)throw new InvalidDataException("暂时没有投稿记录。");
-            dynamic saved=Json.DeserializeObject(line);
-            string id=saved["id"], token=saved["token"];
-            if(!Regex.IsMatch(id,@"\Asubmission-[0-9a-f-]{36}\z") || !Regex.IsMatch(token,@"\A[A-Za-z0-9_-]{20,128}\z"))
-                throw new InvalidDataException("投稿凭证不完整。");
+            SubmissionReceipt saved;
+            lock(ReceiptLock)saved=ReadReceiptLines().Reverse().Select(ReadReceipt).FirstOrDefault(x=>x!=null && !String.IsNullOrEmpty(x.id));
+            if(saved==null)throw new InvalidDataException("暂时没有分享记录。");
+            string id=saved.id,token=saved.token;
+            if(!SubmissionIdPattern.IsMatch(id) || !TrackingPattern.IsMatch(token??""))
+                throw new InvalidDataException("分享凭证不完整。");
             using(var request=new HttpRequestMessage(HttpMethod.Get,Host+"/pet-api/api/submissions/"+id)) {
                 request.Headers.Add("X-WindowPet-Tracking-Token",token);
                 using(var r=await net.SendAsync(request)){
@@ -698,47 +858,156 @@ namespace WindowPet {
                     var item=body["submission"];
                     if((string)item["id"]!=id)throw new InvalidDataException("记录不符。");
                     string status=item["status"];
-                    string label=status=="pending_review"?"待审核":status=="approved"?"已通过，可在角色广场下载":
-                        status=="changes_requested"?"需补充材料":status=="rejected"?"未通过":"状态待核对";
+                    string label=status=="auto_published"||status=="approved"?"已上线，可在角色广场下载":
+                        status=="hidden"?"已暂时隐藏":status=="deleted"?"已撤回":
+                        status=="pending_review"?"待检查":status=="changes_requested"?"需补充材料":
+                        status=="rejected"?"未通过":"状态待核对";
                     string note=Convert.ToString(item["reviewNote"]);
                     return "「"+(string)item["displayName"]+"」"+label+(String.IsNullOrWhiteSpace(note)?"":" · "+note);
                 }
             }
         }
-        public static async Task<string> Submit(string name,string author,string email,string description,byte[] pack,string video){
-            if(video==null || !File.Exists(video) || new FileInfo(video).Length>100*MB)throw new InvalidDataException("请重新选择 100 MB 以内的 MP4。");
-            using(var form=new MultipartFormDataContent()){
-                form.Add(new StringContent(name),"displayName");form.Add(new StringContent(author),"authorName");
-                form.Add(new StringContent(email),"authorEmail");form.Add(new StringContent(description),"description");
-                form.Add(new StringContent("true"),"licenseAccepted");form.Add(new StringContent("1.0.0"),"version");
-                form.Add(new ByteArrayContent(pack),"packageFile","character.wpet");
-                using(var clip=File.OpenRead(video)){
-                string fields=Json.Serialize(new[]{name,author,email,description});
-                string fingerprint=await Task.Run(()=>Fingerprint(clip,fields,pack));
-                if(fingerprint!=lastSent){
-                    requestKey=Guid.NewGuid().ToString("N");
-                    lastSent=fingerprint;
+        static void CommitWithdrawal(string id,string token,string confirmation){
+            const string retry="服务器已确认撤回，本地回执暂时无法更新，请在当前工作台重试。";
+            try {
+                var lines=ReadReceiptLines();
+                var kept=lines.Where(line=>{
+                    var saved=ReadReceipt(line);
+                    return saved==null || saved.id!=id || saved.token!=token;
+                }).ToArray();
+                if(kept.Length!=lines.Length)WriteReceiptLines(kept);
+            } catch(IOException ex){throw new InvalidDataException(retry,ex);}
+              catch(UnauthorizedAccessException ex){throw new InvalidDataException(retry,ex);}
+            ConfirmedWithdrawals.Remove(confirmation);
+        }
+        public static async Task<bool> WithdrawSubmission(string id){
+            string token,confirmation;
+            lock(ReceiptLock){
+                if(!SubmissionIdPattern.IsMatch(id??""))throw new InvalidDataException("未找到该角色的本地撤回凭证。");
+                var receipt=ReadReceiptLines().Reverse().Select(ReadReceipt)
+                    .FirstOrDefault(x=>x!=null && x.id==id && TrackingPattern.IsMatch(x.token??""));
+                if(receipt==null)throw new InvalidDataException("未找到该角色的本地撤回凭证。");
+                token=receipt.token;
+                confirmation=ReceiptPath+"|"+id+"|"+token;
+                if(ConfirmedWithdrawals.Contains(confirmation)){
+                    CommitWithdrawal(id,token,confirmation);
+                    return true;
                 }
-                var demo=new StreamContent(clip);
-                demo.Headers.ContentType=new MediaTypeHeaderValue("video/mp4");form.Add(demo,"demoVideo","demo.mp4");
+            }
+            using(var request=new HttpRequestMessage(HttpMethod.Delete,Host+"/pet-api/api/submissions/"+Uri.EscapeDataString(id))){
+                request.Headers.Add("X-WindowPet-Tracking-Token",token);
+                using(var r=await net.SendAsync(request)){
+                    var body=ReadResponse(await r.Content.ReadAsStringAsync());
+                    if(!r.IsSuccessStatusCode || !true.Equals(Field(body,"deleted")) || (Field(body,"id") as string)!=id){
+                        const string fallback="未收到撤回确认，已保留分享凭证。";
+                        throw new InvalidDataException((int)r.StatusCode==404 ? fallback : Field(body,"error") as string ?? fallback);
+                    }
+                }
+            }
+            lock(ReceiptLock){
+                ConfirmedWithdrawals.Add(confirmation);
+                CommitWithdrawal(id,token,confirmation);
+            }
+            return true;
+        }
+        public static async Task<object> ReportSubmission(string id,string reason){
+            if(String.IsNullOrWhiteSpace(id) || !Regex.IsMatch(id,@"\Asubmission-[a-zA-Z0-9-]+\z"))
+                throw new InvalidDataException("角色标识无效。");
+            string cleanReason=(reason??"违规内容").Trim();
+            if(cleanReason.Length>200)cleanReason=cleanReason.Substring(0,200);
+            using(var request=new HttpRequestMessage(HttpMethod.Post,Host+"/pet-api/api/submissions/"+Uri.EscapeDataString(id)+"/report")){
+                request.Content=new StringContent(Json.Serialize(new {reason=cleanReason}),Encoding.UTF8,"application/json");
+                using(var r=await net.SendAsync(request)){
+                    dynamic body=Json.DeserializeObject(await r.Content.ReadAsStringAsync());
+                    if(!r.IsSuccessStatusCode)throw new InvalidDataException(body!=null && body["error"]!=null ? Convert.ToString(body["error"]) : "举报失败，请稍后重试。");
+                    return new {reported=true,hidden=body!=null && body.ContainsKey("hidden") && true.Equals(body["hidden"])};
+                }
+            }
+        }
+        public static async Task<SubmissionResult> Submit(string name,string author,string email,string description,byte[] pack,string video=null){
+            if(pack==null || pack.Length==0)throw new InvalidDataException("角色包不能为空。");
+            if(pack.Length>12*MB)throw new InvalidDataException("社区分享角色包不能超过 12 MB。");
+            bool hasVideo=!String.IsNullOrWhiteSpace(video);
+            if(hasVideo && (!File.Exists(video) || new FileInfo(video).Length>100*MB))throw new InvalidDataException("请重新选择 100 MB 以内的 MP4。");
+            long call;
+            lock(ReceiptLock)ActiveSubmissions.Add(call=++submissionSequence);
+            try {
+                using(var form=new MultipartFormDataContent())
+                using(var clip=hasVideo?File.OpenRead(video):null){
+                    string fields=Json.Serialize(new[]{name,author,email??"",description});
+                    string fingerprint=ReceiptPath+"|"+(await Task.Run(()=>Fingerprint(clip,fields,pack)));
+                    SubmissionAttempt attempt;
+                    TaskCompletionSource<SubmissionResult> completion;
+                    bool send;
+                    lock(ReceiptLock){
+                        // A call that was still preparing its fingerprint at commit belongs to that completed attempt.
+                        var done=CompletedSubmissions.FirstOrDefault(x=>x.Fingerprint==fingerprint && call<=x.Through);
+                        if(done!=null)return done.Result;
+                        if(!PendingSubmissions.TryGetValue(fingerprint,out attempt)){
+                            attempt=new SubmissionAttempt();
+                            PendingSubmissions.Add(fingerprint,attempt);
+                        }
+                        send=attempt.InFlight==null;
+                        if(send)attempt.InFlight=new TaskCompletionSource<SubmissionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        completion=attempt.InFlight;
+                    }
+                    if(send)await SendSubmission(form,clip,name,author,email,description,pack,fingerprint,attempt,completion);
+                    return await completion.Task;
+                }
+            } finally {
+                lock(ReceiptLock){
+                    ActiveSubmissions.Remove(call);
+                    long oldest=ActiveSubmissions.Count==0?long.MaxValue:ActiveSubmissions.Min;
+                    CompletedSubmissions.RemoveAll(x=>x.Through<oldest);
+                }
+            }
+        }
+        static async Task SendSubmission(MultipartFormDataContent form,FileStream clip,string name,string author,string email,
+                                         string description,byte[] pack,string fingerprint,SubmissionAttempt attempt,
+                                         TaskCompletionSource<SubmissionResult> completion){
+            try {
+                form.Add(new StringContent(name),"displayName");form.Add(new StringContent(author),"authorName");
+                if(!String.IsNullOrWhiteSpace(email))form.Add(new StringContent(email),"authorEmail");
+                form.Add(new StringContent(description),"description");
+                form.Add(new StringContent("true"),"licenseAccepted");form.Add(new StringContent("2.0.0"),"version");
+                form.Add(new ByteArrayContent(pack),"packageFile","character.wpet");
+                if(clip!=null){
+                    var demo=new StreamContent(clip);
+                    demo.Headers.ContentType=new MediaTypeHeaderValue("video/mp4");form.Add(demo,"demoVideo","demo.mp4");
+                }
                 foreach(var part in form){
                     var h=part.Headers.ContentDisposition;
                     h.Name="\""+h.Name.Trim('"')+"\"";
                     if(h.FileName!=null)h.FileName="\""+h.FileName.Trim('"')+"\"";
                 }
+                SubmissionResult result;
                 using(var message=new HttpRequestMessage(HttpMethod.Post,Host+"/pet-api/api/submissions")){
-                message.Content=form;
-                message.Headers.Add("X-Submission-Key",requestKey);
-                using(var r=await net.SendAsync(message)){
-                    dynamic d=Json.DeserializeObject(await r.Content.ReadAsStringAsync());
-                    if(!r.IsSuccessStatusCode)throw new InvalidDataException(Convert.ToString(d["error"]));
-                    string id=d["submission"]["id"];
-                    var line=Json.Serialize(new {id,name,token=(string)d["trackingToken"]});
-                    if(!HasReceipt || File.ReadLines(ReceiptPath).LastOrDefault()!=line)File.AppendAllText(ReceiptPath,line+"\n");
-                    return id;
+                    message.Content=form;
+                    message.Headers.Add("X-Submission-Key",attempt.Key);
+                    using(var r=await net.SendAsync(message)){
+                        var body=ReadResponse(await r.Content.ReadAsStringAsync());
+                        if(!r.IsSuccessStatusCode)throw new InvalidDataException(Field(body,"error") as string ?? "分享失败，请稍后重试。");
+                        var submission=Field(body,"submission") as Dictionary<string,object>;
+                        string id=Field(submission,"id") as string;
+                        string token=Field(body,"trackingToken") as string;
+                        if(!SubmissionIdPattern.IsMatch(id??"") || !TrackingPattern.IsMatch(token??""))
+                            throw new InvalidDataException("分享响应缺少有效凭证，请重试。");
+                        var line=Json.Serialize(new {id,name,token});
+                        result=new SubmissionResult{id=id,status=Field(submission,"status") as string};
+                        lock(ReceiptLock){
+                            var lines=ReadReceiptLines();
+                            if(!lines.Contains(line,StringComparer.Ordinal))WriteReceiptLines(lines.Concat(new[]{line}));
+                            PendingSubmissions.Remove(fingerprint);
+                            CompletedSubmissions.Add(new CompletedSubmission{
+                                Fingerprint=fingerprint,Through=submissionSequence,Result=result
+                            });
+                        }
+                    }
                 }
-                }
-                }
+                completion.SetResult(result);
+            } catch(Exception ex){
+                lock(ReceiptLock)attempt.InFlight=null;
+                completion.SetException(ex);
             }
         }
     }
