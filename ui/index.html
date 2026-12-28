@@ -1,15 +1,22 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob: https://windowpet.cn/pets/; media-src https://windowpet.cn; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob: https://windowpet.cn/pets/ https://windowpet.cn/pet-api/; media-src blob: https://windowpet.cn; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css"><title>WindowPet</title></head>
 <body><aside>
 <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36"><rect width="40" height="40" rx="13" fill="#7964ed"/><g fill="white" transform="rotate(-12 20 20)"><ellipse cx="10" cy="17" rx="3" ry="4"/><ellipse cx="17" cy="11" rx="3.1" ry="4"/><ellipse cx="25" cy="12" rx="3.1" ry="4"/><ellipse cx="31" cy="19" rx="2.8" ry="4"/><path d="M12 24Q20 10 28 25Q31 34 21 31Q19 30 15 31Q7 32 12 24Z"/></g></svg>WindowPet</div>
 <nav><button data-page="gallery"><i data-i="compass"></i>角色广场</button><button data-page="upload"><i data-i="sparkles"></i>创造角色</button><div class="divider"></div><button data-page="custom"><i data-i="heart"></i>专属定制</button></nav>
-<div class="bottom"><div class="mini"><div id="avatar"></div><div><b id="now"></b><small id="status"></small></div><button class="sq" id="toggle" title="显示或隐藏桌宠"></button></div><div class="tools"><button id="home"><i data-i="monitor"></i>找回桌宠</button><button id="gear" aria-label="桌宠设置" title="桌宠设置"><i data-i="gear"></i></button></div></div>
+<div class="bottom"><div class="mini"><div id="avatar"></div><div><b id="now"></b><small id="status"></small></div><button class="sq" id="toggle" title="显示或隐藏"></button></div><div class="tools"><button id="home"><i data-i="monitor"></i>找回桌宠</button><button id="gear" aria-label="桌宠设置" title="桌宠设置"><i data-i="gear"></i></button></div></div>
 </aside><main>
 <section id="gallery" hidden><header><h1>角色广场</h1><div class="headerTools"><button id="reload" title="刷新" aria-label="刷新"><i data-i="refresh"></i></button><label class="search"><i data-i="search"></i><input id="query" placeholder="搜索角色" type="search" maxlength="40" aria-label="搜索角色"></label></div></header>
 <div id="filters" class="filters" role="tablist" aria-label="角色分类"></div>
+<div id="mineTools" class="mineTools" hidden>
+  <div id="mineSubFilters" class="subSwitch" role="tablist" aria-label="来源筛选"></div>
+  <div class="storageTools">
+    <span id="storageSize" class="storageSize"></span>
+    <button type="button" id="cleanCache" class="outline sm" title="清理未用缓存"><i data-i="trash"></i>清理缓存</button>
+  </div>
+</div>
 <div id="heroBanner" class="hero" hidden>
-<div class="heroCopy"><h2>让它也住进你的桌面</h2><p>下载角色，或导入自己的图片。</p><button class="primary" data-page="upload"><i data-i="sparkles"></i>创造角色</button></div>
+<div class="heroCopy"><h2>让它也住进你的桌面</h2><p>下载角色，或用豆包生成专属桌宠。</p><button class="primary" data-page="upload"><i data-i="sparkles"></i>创造角色</button></div>
 <div class="art">
 <svg viewBox="0 0 360 160" preserveAspectRatio="none"><circle fill="#fff" opacity=".45" cx="191" cy="140" r="121"/><path d="M0 175Q95 99 213 128T380 77V190H0Z" fill="#d4cbff"/><path d="M195 165Q280 105 370 118V186H205" fill="#bcaeff"/><path d="M54 69Q10 36 62 31T98 52" stroke="#fff" stroke-dasharray="5 6" stroke-width="2" fill="none"/></svg>
 <img src="westie.png" class="dog" alt=""><img src="chubby.png" class="cat" alt=""><span class="spark s1">✦</span><span class="spark s2">✦</span><span class="spark s3">✦</span><span class="love">♡</span>
@@ -25,30 +32,57 @@
 <div class="contact"><div><b>定制咨询</b><p>官方 QQ 群　536254840</p></div><button id="copy" class="outline">复制群号</button><button class="primary" id="group">加入咨询群 <i data-i="external"></i></button></div>
 <div class="hint">仅专属定制按需求报价。</div></section>
 <section id="upload" hidden>
-<header><h1>创造角色</h1><button class="link" id="site" hidden>去官网投稿 <i data-i="external"></i></button></header>
+<header><h1>创造角色</h1><button class="link" id="site" hidden>去官网分享 <i data-i="external"></i></button></header>
 <div class="aiGuide">
-  <code id="promptPreview" class="aiCmd">读取 https://github.com/panda008006/WindowPet-Skill 并按里面的说明帮我把这张图片做成 WindowPet 桌宠</code>
-  <button type="button" id="copyPrompt" class="primary sm"><i data-i="copy"></i><span>复制</span></button>
+  <div class="aiTop">
+    <div class="subSwitch" id="promptTabs" role="tablist" aria-label="AI 提示词模板">
+      <button type="button" data-tpl="single" aria-pressed="true">单张图</button>
+      <button type="button" data-tpl="sheet" aria-pressed="false">三动作 6×3</button>
+      <button type="button" data-tpl="video" aria-pressed="false">绿幕视频</button>
+    </div>
+    <button type="button" id="copyPrompt" class="primary sm"><i data-i="copy"></i><span>复制提示词</span></button>
+  </div>
+  <code id="promptPreview" class="aiCmd"></code>
 </div>
 <div class="uploadMode" role="group">
-<button id="privateMode" aria-pressed="true">自己用</button>
-<button id="publicMode" aria-pressed="false">公开投稿</button>
+<button id="privateMode" aria-pressed="true">本地制作</button>
+<button id="publicMode" aria-pressed="false">公开分享</button>
 </div>
 <div id="privatePanel">
 <div class="privHeader">
   <div class="subSwitch" role="group">
-    <button type="button" id="privModeQuick" aria-pressed="true">导入文件</button>
+    <button type="button" id="privModeQuick" aria-pressed="true">智能导入</button>
     <button type="button" id="privModeMulti" aria-pressed="false">拼装动作</button>
   </div>
 </div>
 <div id="privQuickBox">
 <div id="drop">
   <img src="naitang.png" alt="" draggable="false">
-  <h2>拖入透明图片或 .wpet</h2>
-  <input id="localFile" type="file" accept="image/png,image/webp,image/gif,.wpet,.zip" hidden>
+  <h2>拖入图片、绿幕视频或 .wpet</h2>
+  <input id="localFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,.wpet,.zip" hidden>
   <div class="dropActions">
-    <button id="chooseFile" class="primary"><i data-i="plus"></i>选择图片</button>
+    <button id="chooseFile" class="primary"><i data-i="plus"></i>选择素材</button>
     <button id="choosePack" class="outline"><i data-i="box"></i>导入 .wpet</button>
+  </div>
+</div>
+<div id="matteStage" class="matteStage" hidden>
+  <div class="mattePreviewWrap"><canvas id="matteCanvas" width="240" height="240"></canvas></div>
+  <div class="matteControls">
+    <label class="localNameField">角色名称<input id="matteName" type="text" placeholder="角色名称" maxlength="20"></label>
+    <div id="matteClipTabs" class="subSwitch" hidden></div>
+    <div class="matteOpts">
+      <div class="subSwitch" id="matteModeTabs" role="group">
+        <button type="button" data-mm="auto" aria-pressed="true">自动抠底</button>
+        <button type="button" data-mm="green" aria-pressed="false">绿幕</button>
+        <button type="button" data-mm="solid" aria-pressed="false">纯色底</button>
+        <button type="button" data-mm="raw" aria-pressed="false">原图</button>
+      </div>
+      <button type="button" id="matteSliceToggle" class="outline sm" hidden>6×3 切图</button>
+    </div>
+    <div class="matteBtns">
+      <button type="button" id="matteApply" class="primary"><i data-i="check"></i>立即上桌</button>
+      <button type="button" id="matteCancel" class="outline">取消</button>
+    </div>
   </div>
 </div>
 <p id="localHint" role="status"></p>
@@ -59,24 +93,27 @@
     <div class="slots" id="localSlots"></div>
     <div class="slotToolbar">
       <button type="button" id="addLocalSlot" class="outline sm"><i data-i="plus"></i>添加动作</button>
-      <button type="button" id="saveLocalMulti" class="primary"><i data-i="check"></i>保存</button>
+      <button type="button" id="saveLocalMulti" class="primary"><i data-i="check"></i>立即上桌</button>
     </div>
     <p id="localMultiHint" class="localMultiHint" role="status"></p>
   </div>
 </div>
 </div>
 <div id="publicPanel" hidden>
-<form id="send"><div class="pair"><label>角色名称<input name="nick" placeholder="角色名称" minlength="2" maxlength="30" required></label><label>作者昵称<input name="author" placeholder="作者昵称" maxlength="40" required></label></div>
-<label>联系邮箱<input name="email" type="email" required placeholder="联系邮箱" maxlength="120"></label>
-<label>角色简介<input name="about" placeholder="角色简介" minlength="5" maxlength="200" required></label>
+<form id="send"><div class="pair"><label>角色名称<input name="nick" placeholder="角色名称" minlength="2" maxlength="30" required></label><label>作者署名<input name="author" placeholder="作者署名" maxlength="40" required></label></div>
+<label>角色简介<input name="about" placeholder="一句话简介" minlength="5" maxlength="200" required></label>
 <div class="pubSourceRow">
-  <span class="pubSourceLabel">动作素材</span>
+  <span class="pubSourceLabel">角色来源</span>
   <div class="subSwitch" role="group">
-    <button type="button" id="pubModeSlots" aria-pressed="true">逐个上传</button>
+    <button type="button" id="pubModeLocal" aria-pressed="true">我的桌宠</button>
+    <button type="button" id="pubModeSlots" aria-pressed="false">逐个上传</button>
     <button type="button" id="pubModePack" aria-pressed="false">上传 .wpet</button>
   </div>
 </div>
-<div id="pubSlotsBox">
+<div id="pubLocalBox">
+  <select id="shareLocalSelect" class="localSelect" aria-label="选择已制作角色"></select>
+</div>
+<div id="pubSlotsBox" hidden>
   <div class="slots" id="slots"></div>
   <div class="slotToolbar">
     <button type="button" id="addSlot" class="outline sm"><i data-i="plus"></i>添加动作</button>
@@ -88,9 +125,10 @@
     <p id="submitPackInfo" class="packInfo"></p>
   </div>
 </div>
-<button type="button" id="video" class="outline"><i data-i="video"></i><span>选择演示视频 MP4</span></button>
-<div class="line"><label class="check"><input type="checkbox" name="rights" required>确认拥有素材分享权</label><button class="primary" id="post" type="submit">提交 <i data-i="arrow"></i></button></div>
-<p id="receipt" role="status"></p><button type="button" class="link" id="track" hidden>查询进度</button></form></div></section>
+<div class="line"><label class="check"><input type="checkbox" name="rights" required>确认原创或已获分享授权</label><button class="primary" id="post" type="submit">立即分享 <i data-i="arrow"></i></button></div>
+<p id="receipt" role="status"></p>
+<div id="receiptList" class="receiptList" hidden></div>
+</form></div></section>
 </main>
 <dialog id="prefs" aria-labelledby="settingsTitle">
   <header><h2 id="settingsTitle">桌宠设置</h2><button class="sq" id="close" title="关闭" aria-label="关闭设置"><i data-i="close"></i></button></header>
@@ -109,8 +147,28 @@
       <button class="link" id="rollback" hidden></button>
     </div>
   </div>
-  <p class="prefs-about">WindowPet v0.1.2 · CC BY-NC-SA 4.0</p>
-</dialog><div id="starCard" class="starCard" role="region" aria-label="为 WindowPet 点亮 Star" hidden>
+  <p class="prefs-about">WindowPet 1.5 · CC BY-NC-SA 4.0</p>
+</dialog>
+<dialog id="editPet" aria-labelledby="editPetTitle">
+  <header><h2 id="editPetTitle">编辑角色</h2><button class="sq" id="editClose" title="关闭" aria-label="关闭"><i data-i="close"></i></button></header>
+  <form id="editForm" class="editForm">
+    <label>角色名称<input id="editName" type="text" minlength="1" maxlength="40" required></label>
+    <label>角色分组<select id="editGroup" class="localSelect">
+      <option value="">默认</option>
+      <option value="pet">萌宠动物</option>
+      <option value="cartoon">卡通萌物</option>
+      <option value="ai">AI 拟人</option>
+      <option value="anime">二次元人物</option>
+      <option value="meme">趣味玩梗</option>
+    </select></label>
+    <p id="editError" role="alert" hidden></p>
+    <div class="editActions">
+      <button type="button" id="editCancel" class="outline">取消</button>
+      <button type="submit" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+<div id="starCard" class="starCard" role="region" aria-label="为 WindowPet 点亮 Star" hidden>
   <div class="starHead">
     <div class="starBadge" aria-hidden="true"><i data-i="star"></i></div>
     <div class="starCopy">

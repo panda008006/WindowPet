@@ -8,8 +8,9 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("WindowPet")]
 [assembly: AssemblyProduct("WindowPet 离线桌宠")]
-[assembly: AssemblyVersion("0.1.2.0")]
-[assembly: AssemblyFileVersion("0.1.2.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyInformationalVersion("1.5")]
 
 namespace WindowPet {
     internal sealed partial class Pet : Form {
@@ -77,6 +78,7 @@ namespace WindowPet {
             RefreshPet();
             tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left) Toggle();};
             timer.Tick+=(s,e)=>Advance();
+            Community.ReleaseInstalledFile=art.ReleaseFile;
             SystemEventsHook(true);
         }
         void SystemEventsHook(bool attach) {
@@ -108,7 +110,7 @@ namespace WindowPet {
         static bool IsSupportedImportFile(string path){
             if(String.IsNullOrWhiteSpace(path))return false;
             string ext=(Path.GetExtension(path)??"").ToLowerInvariant();
-            return ext==".wpet" || ext==".zip" || ext==".png" || ext==".webp" || ext==".gif";
+            return ext==".wpet" || ext==".zip" || ext==".png" || ext==".jpg" || ext==".jpeg" || ext==".webp" || ext==".gif" || ext==".mp4" || ext==".webm";
         }
         static void RegisterWpetAssociation(){
             try {
@@ -173,13 +175,24 @@ namespace WindowPet {
                 long len=new FileInfo(path).Length;
                 string ext=(Path.GetExtension(path)??"").ToLowerInvariant();
                 bool isPack=ext==".wpet" || ext==".zip";
-                if(len>(isPack ? 120L*1024*1024 : 12L*1024*1024))
-                    throw new InvalidDataException(isPack ? "角色包不能超过 120 MB。" : "单张图片不能超过 12 MB。");
+                bool isVideo=ext==".mp4" || ext==".webm";
+                long limit=isPack ? 120L*1024*1024 : isVideo ? 30L*1024*1024 : 12L*1024*1024;
+                if(len>limit)
+                    throw new InvalidDataException(isPack ? "角色包不能超过 120 MB。" : isVideo ? "视频不能超过 30 MB。" : "单张图片不能超过 12 MB。");
                 byte[] raw=File.ReadAllBytes(path);
                 string fallback=Path.GetFileNameWithoutExtension(path);
                 int newId=-1;
                 bool importedNative=false;
-                if(ext==".png") importedNative=Community.TryImportNativePng(raw,fallback,out newId);
+                if(ext==".png"){
+                    try {
+                        using(var ms=new MemoryStream(raw))
+                        using(var probe=new Bitmap(ms)){
+                            double ar=(double)probe.Width/Math.Max(1,probe.Height);
+                            if(!(probe.Width>=600 && ar>=1.75 && ar<=2.25))
+                                importedNative=Community.TryImportNativePng(raw,fallback,out newId);
+                        }
+                    } catch(InvalidDataException){ importedNative=false; }
+                }
                 else if(isPack) importedNative=Community.TryImportNativeWpet(raw,fallback,out newId);
                 if(importedNative && newId>=3){
                     SelectPet(newId);Wake();SyncStudio();
@@ -327,7 +340,7 @@ namespace WindowPet {
         void RefreshPet() {
             int id=options.Character;
             string name=motion.IsKitten ? KittenName : id<3?Names[id]:Community.Library[id].name; if(name.Length>25)name=name.Substring(0,25);
-            Text="WindowPet v0.1.2 · "+name;
+            Text="WindowPet 1.5 · "+name;
             tray.Text=name+" · 单击显示或隐藏，右键互动或打开工作台";
             title.Text=name;
         }
@@ -340,6 +353,19 @@ namespace WindowPet {
             RefreshPet();
             Play(Act.Wave);
             SavePosition();
+            SyncStudio();
+        }
+        void DeleteManagedPet(int id) {
+            Community.DeletePet(id,art.ReleaseFile);
+            if(options.Character==id)SelectPet(Motion.Kitten);
+            else SyncStudio();
+        }
+        void RenameManagedPet(int id, string name, string group) {
+            Community.RenamePet(id, name, group, p => art.ReleaseFile(p));
+            if(options.Character==id) {
+                RefreshPet();
+                PaintNow();
+            }
             SyncStudio();
         }
         void SetPreference(string key,int value) {
@@ -470,6 +496,7 @@ namespace WindowPet {
         protected override void OnFormClosed(FormClosedEventArgs e) {
             if(studio!=null)studio.Close();
             timer.Stop(); SystemEventsHook(false); SavePosition();
+            Community.ReleaseInstalledFile=null;
             timer.Dispose(); tray.Visible=false; tray.Icon.Dispose(); tray.Dispose();
             menu.Dispose(); layer.Dispose(); art.Dispose();
             base.OnFormClosed(e);

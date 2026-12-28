@@ -29,9 +29,17 @@ namespace WindowPet {
             public string[] data {get;set;} public string[] keys {get;set;}
             public string[] labels {get;set;} public string cover {get;set;}
             public string text {get;set;} public bool usePack {get;set;}
+            public string group {get;set;} public string reason {get;set;}
+            public string submissionId {get;set;} public int localId {get;set;}
         }
         object State(){
-            return new {page=requestedPage,active=options.Character,visible=Visible,size=options.Size,pin=TopMost,roam=motion.Roam,startup=options.StudioOnStart,canWalk=options.Character<3,items=Community.Library.Values.Select(x=>new {x.key,x.name,x.id,x.by}).ToArray(),hasReceipt=Community.HasReceipt,hasExternalImport=pendingExternalPath!=null,version=Updates.Current,portable=!studioTest && Updates.Root()!=null,previous=studioTest?null:Updates.Previous(),test=studioTest};
+            return new {
+                page=requestedPage,active=options.Character,visible=Visible,size=options.Size,pin=TopMost,roam=motion.Roam,startup=options.StudioOnStart,canWalk=options.Character<3,
+                items=Community.Library.Values.Select(x=>new {x.key,x.name,x.id,x.by,x.group,source=Community.InferSource(x),x.bytes,actions=x.counts.Length}).ToArray(),
+                storageBytes=Community.LocalStorageBytes(),
+                receipts=Community.ListReceipts(),
+                hasReceipt=Community.HasReceipt,hasExternalImport=pendingExternalPath!=null,version=Updates.Current,displayVersion=Application.ProductVersion,portable=!studioTest && Updates.Root()!=null,previous=studioTest?null:Updates.Previous(),test=studioTest
+            };
         }
         void Post(object obj){
             if(web!=null && !web.IsDisposed && web.CoreWebView2!=null)web.CoreWebView2.PostWebMessageAsJson(Community.Json.Serialize(obj));
@@ -105,8 +113,22 @@ namespace WindowPet {
                         if(Community.Library.ContainsKey(req.id))value=Community.Preview(req.id);
                         break;
                     case "importLocal":
-                        int localId=Community.ImportLocal(req.name,req.frames);
+                        int localId=Community.ImportLocal(req.name,req.frames,req.group);
                         SelectPet(localId);value=State();break;
+                    case "deletePet":
+                        DeleteManagedPet(req.id);value=State();break;
+                    case "renamePet":
+                        RenameManagedPet(req.id,req.name,req.group);value=State();break;
+                    case "cleanCache":
+                        long freed=Community.CleanUnusedCache();
+                        value=new {freed,state=State()};break;
+                    case "withdrawSubmission":
+                        if(studioTest)throw new InvalidOperationException("测试模式不会访问远端撤回。");
+                        await Community.WithdrawSubmission(req.submissionId);
+                        value=State();break;
+                    case "reportPet":
+                        if(studioTest)throw new InvalidOperationException("测试模式不会发送举报。");
+                        value=await Community.ReportSubmission(req.submissionId,req.reason);break;
                     case "unpackLocalPack":
                         if(String.IsNullOrEmpty(req.cover))throw new InvalidDataException("角色包为空。");
                         byte[] droppedPack=Convert.FromBase64String(req.cover);
@@ -193,9 +215,13 @@ namespace WindowPet {
                         if(extExt==".wpet" || extExt==".zip"){
                             if(extBytes.Length>120*1024*1024)throw new InvalidDataException("角色包不能超过 120 MB。");
                             value=new {kind="pack",name=extName,pack=Community.ReadZipPack(extBytes,true)};
+                        } else if(extExt==".mp4" || extExt==".webm"){
+                            if(extBytes.Length>30*1024*1024)throw new InvalidDataException("视频素材不能超过 30 MB。");
+                            string mime=extExt==".mp4"?"video/mp4":"video/webm";
+                            value=new {kind="video",name=extName,mime=mime,data=Convert.ToBase64String(extBytes)};
                         } else {
                             if(extBytes.Length>12*1024*1024)throw new InvalidDataException("单张图片不能超过 12 MB。");
-                            string mime=extExt==".png"?"image/png":extExt==".webp"?"image/webp":"image/gif";
+                            string mime=extExt==".png"?"image/png":extExt==".webp"?"image/webp":extExt==".gif"?"image/gif":"image/jpeg";
                             value=new {kind="media",name=extName,mime=mime,data=Convert.ToBase64String(extBytes)};
                         }break;
                     case "updates":
@@ -232,23 +258,20 @@ namespace WindowPet {
                         break;
                     case "latestSubmission":value=await Community.LatestStatus();break;
                     case "submit":
-                        if(studioTest)throw new InvalidOperationException("测试模式不会发送投稿。");
-                        if(demo==null)throw new InvalidDataException("请选择演示 MP4。");
-                        if(req.usePack){
+                        if(studioTest)throw new InvalidOperationException("测试模式不会发送分享。");
+                        byte[] packToShare;
+                        if(req.localId>=3 && req.localId<10000 && Community.Library.ContainsKey(req.localId)){
+                            packToShare=Community.ExportWpetBytes(req.localId);
+                        } else if(req.usePack){
                             if(packagePath==null || !File.Exists(packagePath))throw new InvalidDataException("请先选择有效的 .wpet 或 .zip 角色包。");
-                            byte[] rawPack=File.ReadAllBytes(packagePath);
-                            var zp=Community.ReadZipPack(rawPack,false);
-                            if(MessageBox.Show(studio,"将向 WindowPet 提交「"+req.name+"」的完整角色包（"+zp.clips.Length+" 个动作）、演示视频、作者信息及邮箱，供人工审核。通过后角色可供他人下载。确认提交？","确认投稿",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
-                                value=await Community.Submit(req.name,req.author,req.email,req.description,rawPack,demo);
-                                demo=null;packagePath=null;
-                            }
+                            packToShare=File.ReadAllBytes(packagePath);
+                            Community.ReadZipPack(packToShare,false);
                         } else {
-                            int clipCount=req.data==null?0:req.data.Length;
-                            if(MessageBox.Show(studio,"将向 WindowPet 提交「"+req.name+"」的 "+clipCount+" 个动作、自动生成的封面、演示视频、作者信息及邮箱，供人工审核。通过后角色可供他人下载。确认提交？","确认投稿",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
-                                var bytes=Community.Bundle(req.name,req.author,req.data,req.keys,req.labels,req.cover);
-                                value=await Community.Submit(req.name,req.author,req.email,req.description,bytes,demo);demo=null;
-                            }
+                            packToShare=Community.Bundle(req.name,req.author,req.data,req.keys,req.labels,req.cover);
                         }
+                        if(packToShare.Length>12*1024*1024)throw new InvalidDataException("社区分享角色包不能超过 12 MB。");
+                        value=await Community.Submit(req.name,req.author,req.email,req.description,packToShare,demo);
+                        demo=null;packagePath=null;
                         break;
                     case "sampleWebp":
                         if(!studioTest)return;
@@ -258,7 +281,7 @@ namespace WindowPet {
                         if(!studioTest)return;
                         break;
                     case "take":
-                        if(!studioTest || !new[]{"gallery","gallery-mine","gallery-all","gallery-pet","gallery-ai","custom","upload","public","test","test-bottom","star-card","settings","all","imported"}.Contains(req.key))return;
+                        if(!studioTest || !new[]{"gallery","gallery-mine","gallery-all","gallery-pet","gallery-ai","custom","upload","public","preview-matte","edit-pet","test","test-bottom","star-card","settings","all","imported"}.Contains(req.key))return;
                         Directory.CreateDirectory(Path.Combine(Application.StartupPath,"testwork"));
                         using(var stream=File.Create(Path.Combine(Application.StartupPath,"testwork",req.key+".png")))
                             await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);

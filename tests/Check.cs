@@ -181,6 +181,17 @@ namespace WindowPet {
                 Assert(loaded.Character==Motion.Kitten && loaded.X==-500 && loaded.Y==120 && loaded.Size==220 && !loaded.Roam && !loaded.Top && !loaded.StudioOnStart,"save/read");
             } finally {File.Delete(file);}
             Console.WriteLine("PASS: {0} rendered frames, 33 actions, 3 pets, movement, click, drag, feed, scale, hide, recovery, settings",n);
+            // Verify deleting an active custom .wp62 pet releases ZipArchive handle cleanly with zero IOException.
+            int activeDelId;
+            Assert(Community.TryImportNativePng(File.ReadAllBytes(Path.Combine(Application.StartupPath,"ui","westie.png")),"待删角色",out activeDelId) && activeDelId>=3,"import active del");
+            string activeDelFile=Community.Library[activeDelId].file;
+            SelectPet(activeDelId); PaintNow();
+            RenameManagedPet(activeDelId,"已改名","cartoon");
+            Assert(Community.Library[activeDelId].name=="已改名" && Community.Library[activeDelId].group=="cartoon","rename active");
+            activeDelFile=Community.Library[activeDelId].file;
+            DeleteManagedPet(activeDelId);
+            Assert(options.Character==Motion.Kitten && !Community.Library.ContainsKey(activeDelId) && !File.Exists(activeDelFile),"delete active release handle");
+            Console.WriteLine("PASS: active custom pet rename + delete released ZipArchive handle cleanly");
             // Verify progress on real WM_TIMER messages after the deterministic tests.
             int ticks=0;
             SelectPet(2);motion.Roam=true;
